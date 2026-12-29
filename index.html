@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Camera geometry explorer</title>
+<meta name="claude:search" content="An interactive computer vision lesson on camera geometry, laid out like simulation software. Students type, slide or drag a camera's position, rotation and lens settings, and watch a 3D viewport, the camera's image and the matrix math update together. Eight guided lessons have tasks that check themselves. Further tabs cover lens distortion and two-camera epipolar geometry with triangulation, using OpenCV conventions. Also known as a camera projection simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/controls/": "./vendor/"
+}}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-app" viewBox="0 0 24 24"><path d="M3 12 14 5v14z"/><path d="M14 8h7v8h-7"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6v14M12 6C10 4.500 7 4 3 4v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10H9"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4"/><path d="M20 9H10a5 5 0 0 0 0 10h5"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 5v5h5"/><path d="M5.5 10a7.5 7.5 0 1 1-1 5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V4H4v12h4"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 3v5h-5"/></symbol>
+</svg>
+
+<header>
+  <h1><svg><use href="#i-app"/></svg>Camera geometry explorer</h1>
+  <nav aria-label="Topics"><a href="#one-camera">One camera</a><a href="#lens-distortion">Lens distortion</a><a href="#two-cameras">Two cameras</a></nav>
+</header>
+
+<div id="toolbar" role="toolbar" aria-label="Main tools">
+  <button id="lessons" aria-pressed="false"><svg><use href="#i-book"/></svg>Lessons</button>
+  <label for="preset">Preset</label><select id="preset"></select>
+  <span class="seg"><button id="undo" disabled><svg><use href="#i-undo"/></svg>Undo</button><button id="redo" disabled><svg><use href="#i-redo"/></svg>Redo</button></span>
+  <button id="reset-all"><svg><use href="#i-reset"/></svg>Reset all</button>
+  <button id="copy"><svg><use href="#i-copy"/></svg><span>Copy as OpenCV code</span></button>
+  <p id="intro">Move the camera or change its lens, and follow one point from the world to a pixel.</p>
+</div>
+
+<section id="lesson" class="panel" aria-labelledby="lesson-title" hidden></section>
+
+<main>
+  <section id="scene-panel" class="panel" aria-labelledby="scene-title">
+    <div class="bar">
+      <h2 id="scene-title">3D scene</h2>
+      <div class="seg" role="group" aria-label="Camera handle">
+        <button id="mode-translate" aria-pressed="true"><svg><use href="#i-move"/></svg>Move</button>
+        <button id="mode-rotate" aria-pressed="false"><svg><use href="#i-rotate"/></svg>Rotate</button>
+      </div>
+      <div class="seg" role="group" aria-label="Viewpoint">
+        <button id="view-home">Angle</button>
+        <button id="view-top">Top</button>
+        <button id="view-side">Side</button>
+      </div>
+    </div>
+    <div id="scene"><canvas id="scene-canvas" aria-label="3D view of the camera, its image plane and the object"></canvas><div id="labels" aria-hidden="true"></div><p id="scene-msg" role="status">Loading the 3D view…</p></div>
+    <p class="foot">Drag the coloured handles to move the camera. Drag empty space to look around, and scroll or pinch to zoom.</p>
+  </section>
+
+  <div id="images">
+    <section id="image-panel" class="panel" aria-labelledby="image-title">
+      <div class="bar"><h2 id="image-title">Camera image</h2><span>640 × 480 px</span></div>
+      <div class="matte"><canvas id="image" width="1280" height="960" aria-label="What the camera sees, 640 by 480 pixels"></canvas></div>
+      <p class="foot" id="image-note" role="status"></p>
+    </section>
+    <section id="image2-panel" class="panel" aria-labelledby="image2-title">
+      <div class="bar"><h2 id="image2-title"></h2><span>640 × 480 px</span></div>
+      <div class="matte"><canvas id="image2" width="1280" height="960" aria-label="Second image for comparison, 640 by 480 pixels"></canvas></div>
+    </section>
+  </div>
+
+  <section id="params" class="panel" aria-labelledby="params-title">
+    <div class="bar"><h2 id="params-title">Properties</h2></div>
+    <div id="groups"></div>
+  </section>
+
+  <section id="math" class="panel" aria-labelledby="math-title">
+    <div class="bar"><h2 id="math-title">Follow the point</h2><span>Choose a step to see its calculation and highlight it in the views</span></div>
+    <div id="stages"></div>
+    <div id="work"><div id="detail"></div><div id="full"></div></div>
+  </section>
+</main>
+
+<footer id="status" aria-label="Current values"></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
